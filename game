@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>抽卡机</title>
+  <!-- 引入 LZ-String 极速压缩库 -->
+  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: "Georgia", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #42080e 0%, #1c0205 70%, #0a0102 100%);
+      color: #f3e5d8;
+    }
+
+    .app-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 顶部极简卡池选择栏 */
+    .header-center {
+      position: absolute;
+      top: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pool-select-wrapper {
+      display: flex;
+      align-items: center;
+      background: rgba(35, 5, 8, 0.75);
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      padding: 6px 24px;
+      border-radius: 30px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    }
+
+    .pool-select {
+      background: transparent;
+      border: none;
+      color: #f3e5d8;
+      font-size: 16px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .pool-select option {
+      background: #2a0509;
+      color: #f3e5d8;
+    }
+
+    .card-count-tip {
+      font-size: 13px;
+      color: rgba(243, 229, 216, 0.65);
+      letter-spacing: 2px;
+    }
+
+    /* 纯齿轮优雅大图标按钮 */
+    .btn-gear-topright {
+      position: absolute;
+      top: 30px;
+      right: 35px;
+      z-index: 50;
+      width: 44px;
+      height: 44px;
+      background: radial-gradient(circle, rgba(212, 175, 55, 0.25) 0%, rgba(35, 5, 8, 0.6) 100%);
+      border: 1px solid rgba(212, 175, 55, 0.5);
+      color: #f7e7d3;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 22px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+      transition: all 0.3s ease;
+    }
+
+    .btn-gear-topright:hover {
+      background: radial-gradient(circle, rgba(212, 175, 55, 0.45) 0%, rgba(80, 10, 18, 0.8) 100%);
+      border-color: rgba(212, 175, 55, 0.9);
+      box-shadow: 0 0 18px rgba(212, 175, 55, 0.5);
+      transform: rotate(30deg) scale(1.05);
+    }
+
+    /* 沉降至居中位置的大圆弧卡牌舞台 */
+    .arc-deck-stage {
+      position: absolute;
+      bottom: -780px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 1400px;
+      height: 1400px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .arc-card-item {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 70px;
+      height: 118px;
+      margin-left: -35px;
+      background: linear-gradient(135deg, #6e1019 0%, #300408 100%);
+      border: 1.2px solid rgba(212, 175, 55, 0.5);
+      border-radius: 6px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      cursor: pointer;
+      pointer-events: auto;
+      transform-origin: 50% 920px;
+      transition: transform 0.25s ease, filter 0.25s ease;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .arc-card-item::after {
+      content: '';
+      width: 84%;
+      height: 88%;
+      border: 1px dashed rgba(212, 175, 55, 0.35);
+      border-radius: 4px;
+    }
+
+    .arc-card-item:hover {
+      filter: brightness(1.4);
+      z-index: 100 !important;
+      box-shadow: 0 0 20px rgba(212, 175, 55, 0.7);
+    }
+
+    /* 中央抽出的卡牌展示区 */
+    .center-display-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    .drawn-card {
+      position: absolute;
+      top: 45%;
+      left: 50%;
+      width: 220px;
+      height: 330px;
+      margin-left: -110px;
+      margin-top: -165px;
+      background: linear-gradient(145deg, #2b0407 0%, #150103 100%);
+      border: 2px solid rgba(212, 175, 55, 0.85);
+      border-radius: 14px;
+      box-shadow: 0 15px 40px rgba(0, 0, 0, 0.85), 0 0 25px rgba(212, 175, 55, 0.3);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      text-align: center;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .drawn-card::before {
+      content: '';
+      position: absolute;
+      inset: 8px;
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+
+    .card-title {
+      font-size: 24px;
+      font-weight: 700;
+      color: #f7e7d3;
+      letter-spacing: 2px;
+      line-height: 1.5;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    }
+
+    /* 左下角收纳区域 */
+    .bottom-left-pile {
+      position: absolute;
+      left: 30px;
+      bottom: 30px;
+      width: 70px;
+      height: 105px;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    /* 归入左下角后的固定花纹样式 */
+    .discarded-card {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, #6e1019 0%, #300408 100%);
+      border: 1px solid rgba(212, 175, 55, 0.6);
+      border-radius: 6px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.6);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      transition: all 0.5s ease-out;
+      opacity: 0.85;
+    }
+
+    .discarded-card::after {
+      content: '';
+      width: 84%;
+      height: 88%;
+      border: 1px dashed rgba(212, 175, 55, 0.4);
+      border-radius: 4px;
+    }
+
+    /* 底部重置按钮 */
+    .bottom-reset-bar {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+    }
+
+    .btn-reset {
+      background: rgba(35, 5, 8, 0.85);
+      border: 1px solid rgba(212, 175, 55, 0.5);
+      color: #d4af37;
+      padding: 8px 26px;
+      border-radius: 20px;
+      font-size: 13px;
+      letter-spacing: 1.5px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: all 0.3s;
+    }
+
+    .btn-reset:hover {
+      background: rgba(212, 175, 55, 0.2);
+      color: #fff;
+      box-shadow: 0 0 15px rgba(212, 175, 55, 0.4);
+    }
+
+    /* 全局捕获二次点击的遮罩层 */
+    .dismiss-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 38;
+      cursor: pointer;
+      display: none;
+    }
+
+    /* 飞到屏幕正中央动画 */
+    @keyframes smoothFlyToCenter {
+      0% {
+        opacity: 0.5;
+        transform: translate(var(--start-x), var(--start-y)) rotate(var(--start-rot)) scale(0.3);
+      }
+      100% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg) scale(1);
+      }
+    }
+
+    .smooth-anim {
+      animation: smoothFlyToCenter 0.38s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+    }
+
+    /* 从中央飞往左下角的过渡样式 */
+    .fly-to-corner {
+      transition: all 0.45s cubic-bezier(0.4, 0, 0.2, 1) !important;
+      left: 30px !important;
+      top: calc(100vh - 135px) !important;
+      width: 70px !important;
+      height: 105px !important;
+      margin: 0 !important;
+      transform: rotate(var(--target-rot, -8deg)) scale(1) !important;
+      opacity: 0.85;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5) !important;
+      border-width: 1px !important;
+      padding: 0 !important;
+      background: linear-gradient(135deg, #6e1019 0%, #300408 100%) !important;
+    }
+
+    .fly-to-corner .card-title,
+    .fly-to-corner::before {
+      display: none !important;
+    }
+
+    .fly-to-corner::after {
+      content: '';
+      width: 84%;
+      height: 88%;
+      border: 1px dashed rgba(212, 175, 55, 0.4);
+      border-radius: 4px;
+    }
+
+    /* 后台卡池管理弹窗 */
+    .manager-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 2, 4, 0.85);
+      backdrop-filter: blur(12px);
+      z-index: 200;
+      display: none;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .manager-content {
+      width: 600px;
+      max-height: 85vh;
+      background: #240407;
+      border: 1px solid rgba(212, 175, 55, 0.5);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+      overflow-y: auto;
+      color: #f3e5d8;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+      padding-bottom: 10px;
+    }
+
+    .modal-title { font-size: 18px; color: #d4af37; font-weight: bold; }
+    .btn-close { cursor: pointer; font-size: 20px; color: rgba(255,255,255,0.6); }
+
+    .pool-manage-row {
+      background: rgba(0,0,0,0.35);
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .pool-select-admin {
+      width: 100%;
+      height: 36px;
+      background: rgba(35, 5, 8, 0.9);
+      border: 1px solid rgba(212, 175, 55, 0.5);
+      border-radius: 6px;
+      color: #f3e5d8;
+      font-size: 14px;
+      font-weight: bold;
+      padding: 0 10px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .pool-select-admin option {
+      background: #2a0509;
+      color: #f3e5d8;
+    }
+
+    .pool-name-edit-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pool-name-label { font-size: 13px; color: #d4af37; white-space: nowrap; }
+    .pool-name-input {
+      flex: 1; height: 34px; background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(212, 175, 55, 0.4); border-radius: 6px;
+      padding: 0 10px; color: #fff; font-size: 14px; font-weight: 600; outline: none;
+    }
+
+    .input-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .input-text {
+      flex: 1; height: 36px; background: rgba(0,0,0,0.3);
+      border: 1px solid rgba(212, 175, 55, 0.3); border-radius: 6px;
+      padding: 0 10px; color: #fff; outline: none;
+    }
+
+    .btn-sm-gold {
+      background: rgba(212, 175, 55, 0.2); border: 1px solid #d4af37;
+      color: #d4af37; padding: 0 14px; border-radius: 6px; cursor: pointer; height: 34px;
+      white-space: nowrap; transition: all 0.2s; font-size: 12px;
+    }
+
+    .btn-sm-gold:hover { background: rgba(212, 175, 55, 0.4); color: #fff; }
+    .btn-sm-danger { background: rgba(244, 63, 94, 0.15); border: 1px solid #f43f5e; color: #f43f5e; }
+    .btn-sm-danger:hover { background: rgba(244, 63, 94, 0.35); color: #fff; }
+
+    .cards-list-box {
+      max-height: 160px; overflow-y: auto; background: rgba(0,0,0,0.2);
+      border: 1px solid rgba(212, 175, 55, 0.2); border-radius: 8px; margin-bottom: 15px;
+    }
+
+    .list-row {
+      display: flex; justify-content: space-between; padding: 8px 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 13px;
+    }
+
+    .action-grid-2 {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-container">
+  <!-- 顶部极简卡池选择栏 -->
+  <div class="header-center">
+    <div class="pool-select-wrapper">
+      <select id="pool-select" class="pool-select" onchange="onPoolSelectChange(this.value)"></select>
+    </div>
+    <div class="card-count-tip" id="pool-count">这里有 -- 张牌</div>
+  </div>
+
+  <!-- 齿轮图标按钮 -->
+  <button class="btn-gear-topright" onclick="openManageModal()" title="卡池管理">⚙</button>
+
+  <!-- 二次点击捕获全屏遮罩 -->
+  <div class="dismiss-overlay" id="dismiss-overlay" onclick="dismissCurrentCard()"></div>
+
+  <!-- 中央抽出的卡牌展示 -->
+  <div class="center-display-stage" id="center-stage"></div>
+
+  <!-- 左下角已抽卡堆 -->
+  <div class="bottom-left-pile" id="bottom-left-pile"></div>
+
+  <!-- 沉降至居中位置的大圆弧卡牌舞台 -->
+  <div class="arc-deck-stage" id="arc-deck-stage"></div>
+
+  <!-- 底部重置按钮 -->
+  <div class="bottom-reset-bar">
+    <button class="btn-reset" onclick="resetDrawnCards(true)">洗牌 / 重置卡池</button>
+  </div>
+</div>
+
+<!-- 后台卡池管理弹窗 -->
+<div class="manager-modal" id="manager-modal">
+  <div class="manager-content">
+    <div class="modal-header">
+      <div class="modal-title">卡池后台管理</div>
+      <div class="btn-close" onclick="closeManageModal()">✕</div>
+    </div>
+
+    <div class="pool-manage-row">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="pool-name-label">选择要管理的卡池：</span>
+        <button class="btn-sm-gold" onclick="createNewPool()">+ 新建卡池</button>
+      </div>
+      <select id="admin-pool-select" class="pool-select-admin" onchange="onPoolSelectChange(this.value)"></select>
+
+      <div class="pool-name-edit-row">
+        <span class="pool-name-label">卡池重命名：</span>
+        <input type="text" id="pool-name-input" class="pool-name-input" onchange="onPoolNameInputChange()" placeholder="修改当前卡池名称...">
+        <button class="btn-sm-gold btn-sm-danger" onclick="deleteCurrentPool()">删除此卡池</button>
+      </div>
+    </div>
+
+    <div style="font-size:13px;margin-bottom:6px;color:#d4af37;">单条添加卡牌</div>
+    <div class="input-row">
+      <input type="text" id="card-input" class="input-text" placeholder="输入卡牌名称..." onkeypress="handleKeyPress(event)">
+      <button class="btn-sm-gold" style="height:36px;" onclick="addSingleCard()">添加</button>
+    </div>
+
+    <div style="font-size:13px;margin-bottom:6px;color:#d4af37;">批量添加 (换行/逗号分隔)</div>
+    <textarea id="batch-input" class="input-text" style="height:55px;width:100%;margin-bottom:10px;padding:6px;" placeholder="卡牌A&#10;卡牌B"></textarea>
+    <button class="btn-sm-gold" style="width:100%;height:36px;margin-bottom:15px;" onclick="addBatchCards()">批量写入当前卡池</button>
+
+    <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px;color:#d4af37;">
+      <span>当前卡牌列表（共 <span id="cards-total-count">0</span> 张）</span>
+      <span style="cursor:pointer;color:#f43f5e;" onclick="clearCurrentPoolCards()">清空卡池</span>
+    </div>
+    <div class="cards-list-box" id="cards-list"></div>
+
+    <div class="action-grid-2">
+      <button class="btn-sm-gold" style="height:36px;" onclick="exportSinglePoolCode()">导出当前卡池密文</button>
+      <button class="btn-sm-gold" style="height:36px;" onclick="exportAllPoolsCode()">导出【全部卡池】汇总密文</button>
+      <button class="btn-sm-gold" style="grid-column: span 2;height:36px;" onclick="importCode()">导入密文代码</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let poolsData = [];
+  let currentPoolId = '';
+  let drawnCardIds = new Set();
+  let currentDrawnEl = null;
+
+  function init() {
+    const saved = localStorage.getItem('webMultiCardPools_FullAdmin');
+    if (saved) {
+      try { poolsData = JSON.parse(saved); } catch(e) { poolsData = []; }
+    }
+
+    if (poolsData.length === 0) {
+      poolsData = [{
+        id: 'pool_' + Date.now(),
+        name: '神秘塔罗卡池',
+        cards: Array.from({length: 78}, (_, i) => ({ id: i + 1, name: `塔罗牌 0${i + 1}` }))
+      }];
+    }
+
+    currentPoolId = poolsData[0].id;
+    saveAndRefresh();
+  }
+
+  function getCurrentPool() {
+    return poolsData.find(p => p.id === currentPoolId) || poolsData[0];
+  }
+
+  function renderPoolSelectors() {
+    const optionsHtml = poolsData.map(p => `
+      <option value="${p.id}" ${p.id === currentPoolId ? 'selected' : ''}>
+        ${escapeHtml(p.name)}
+      </option>
+    `).join('');
+
+    document.getElementById('pool-select').innerHTML = optionsHtml;
+    document.getElementById('admin-pool-select').innerHTML = optionsHtml;
+    
+    const nameInput = document.getElementById('pool-name-input');
+    if (nameInput) nameInput.value = getCurrentPool().name;
+  }
+
+  function renderArcDeck() {
+    const container = document.getElementById('arc-deck-stage');
+    const current = getCurrentPool();
+    const remainingCards = current.cards.filter(c => !drawnCardIds.has(c.id));
+
+    container.innerHTML = '';
+    if (remainingCards.length === 0) return;
+
+    const visibleCount = Math.min(78, remainingCards.length);
+    const totalAngle = Math.min(135, Math.max(35, visibleCount * 1.9));
+    const startAngle = -totalAngle / 2;
+    const step = visibleCount > 1 ? totalAngle / (visibleCount - 1) : 0;
+
+    for (let i = 0; i < visibleCount; i++) {
+      const cardEl = document.createElement('div');
+      cardEl.className = 'arc-card-item';
+      
+      const angle = startAngle + (i * step);
+      cardEl.style.transform = `rotate(${angle}deg)`;
+      cardEl.style.zIndex = i;
+
+      cardEl.onclick = (e) => executeDrawFromArc(e, angle);
+      container.appendChild(cardEl);
+    }
+  }
+
+  function executeDrawFromArc(event, angle) {
+    if (currentDrawnEl) {
+      dismissCurrentCard();
+      return;
+    }
+
+    const current = getCurrentPool();
+    let availableCards = current.cards.filter(c => !drawnCardIds.has(c.id));
+
+    if (availableCards.length === 0) {
+      alert('所有卡牌已抽完，已自动重置卡池！');
+      resetDrawnCards(false);
+      availableCards = [...current.cards];
+    }
+
+    const rad = (angle - 90) * (Math.PI / 180);
+    const startX = (Math.cos(rad) * 920) + 'px';
+    const startY = (Math.sin(rad) * 920 + 550) + 'px';
+
+    const randIndex = Math.floor(Math.random() * availableCards.length);
+    const pickedCard = availableCards[randIndex];
+    drawnCardIds.add(pickedCard.id);
+
+    const stage = document.getElementById('center-stage');
+    const newCard = document.createElement('div');
+    newCard.className = 'drawn-card smooth-anim';
+    newCard.style.setProperty('--start-x', startX);
+    newCard.style.setProperty('--start-y', startY);
+    newCard.style.setProperty('--start-rot', angle + 'deg');
+
+    newCard.innerHTML = `<div class="card-title">${escapeHtml(pickedCard.name)}</div>`;
+    newCard.onclick = (e) => {
+      e.stopPropagation();
+      dismissCurrentCard();
+    };
+
+    stage.appendChild(newCard);
+    currentDrawnEl = newCard;
+
+    document.getElementById('dismiss-overlay').style.display = 'block';
+
+    updatePoolCount();
+    renderArcDeck();
+  }
+
+  /* 点击屏幕归位到左下角 */
+  function dismissCurrentCard() {
+    if (!currentDrawnEl) return;
+
+    document.getElementById('dismiss-overlay').style.display = 'none';
+
+    const cardToFly = currentDrawnEl;
+    currentDrawnEl = null;
+
+    const randomRot = (Math.random() * 12 - 6).toFixed(1);
+    cardToFly.style.setProperty('--target-rot', randomRot + 'deg');
+
+    cardToFly.classList.remove('smooth-anim');
+    cardToFly.classList.add('fly-to-corner');
+
+    setTimeout(() => {
+      const pile = document.getElementById('bottom-left-pile');
+      if (cardToFly.parentNode) {
+        cardToFly.parentNode.removeChild(cardToFly);
+      }
+      
+      // 清空飞过去的元素内部内容，改用固定卡背花纹样式
+      cardToFly.innerHTML = '';
+      cardToFly.className = 'discarded-card';
+      cardToFly.style.transform = `rotate(${randomRot}deg)`;
+      cardToFly.onclick = null;
+      pile.appendChild(cardToFly);
+
+      while (pile.children.length > 5) {
+        pile.removeChild(pile.firstChild);
+      }
+    }, 450);
+  }
+
+  function updatePoolCount() {
+    const current = getCurrentPool();
+    const remaining = current.cards.filter(c => !drawnCardIds.has(c.id)).length;
+    document.getElementById('pool-count').innerText = `这里有 ${remaining} 张牌（已抽 ${drawnCardIds.size} 张）`;
+  }
+
+  function resetDrawnCards(showNotice = true) {
+    drawnCardIds.clear();
+    currentDrawnEl = null;
+    document.getElementById('center-stage').innerHTML = '';
+    document.getElementById('bottom-left-pile').innerHTML = '';
+    document.getElementById('dismiss-overlay').style.display = 'none';
+
+    updatePoolCount();
+    renderArcDeck();
+    if (showNotice) alert('卡牌已重新洗好并排开！');
+  }
+
+  function onPoolSelectChange(newPoolId) {
+    currentPoolId = newPoolId;
+    resetDrawnCards(false);
+    renderCardsList();
+    renderPoolSelectors();
+  }
+
+  function onPoolNameInputChange() {
+    const input = document.getElementById('pool-name-input');
+    const newName = input.value.trim();
+    if (!newName) return;
+
+    const current = getCurrentPool();
+    current.name = newName;
+    saveAndRefresh();
+  }
+
+  function createNewPool() {
+    const name = prompt('请输入新卡池名称：', '新卡池');
+    if (!name || !name.trim()) return;
+    const newPool = { id: 'pool_' + Date.now(), name: name.trim(), cards: [] };
+    poolsData.push(newPool);
+    currentPoolId = newPool.id;
+    resetDrawnCards(false);
+    saveAndRefresh();
+  }
+
+  function deleteCurrentPool() {
+    if (poolsData.length <= 1) {
+      alert('请至少保留一个卡池！');
+      return;
+    }
+    const current = getCurrentPool();
+    if (confirm(`确定要删除卡池“${current.name}”吗？`)) {
+      poolsData = poolsData.filter(p => p.id !== currentPoolId);
+      currentPoolId = poolsData[0].id;
+      resetDrawnCards(false);
+      saveAndRefresh();
+    }
+  }
+
+  function addSingleCard() {
+    const input = document.getElementById('card-input');
+    const text = input.value.trim();
+    if (!text) return;
+    getCurrentPool().cards.push({ id: Date.now(), name: text });
+    input.value = '';
+    saveAndRefresh();
+  }
+
+  function addBatchCards() {
+    const area = document.getElementById('batch-input');
+    const items = area.value.trim().split(/[\n,，]+/).map(s => s.trim()).filter(s => s.length > 0);
+    items.forEach((item, index) => {
+      getCurrentPool().cards.push({ id: Date.now() + index, name: item });
+    });
+    area.value = '';
+    saveAndRefresh();
+  }
+
+  function removeCard(id) {
+    const current = getCurrentPool();
+    current.cards = current.cards.filter(c => c.id !== id);
+    drawnCardIds.delete(id);
+    saveAndRefresh();
+  }
+
+  function clearCurrentPoolCards() {
+    if (confirm('确定要清空当前卡池吗？')) {
+      getCurrentPool().cards = [];
+      resetDrawnCards(false);
+      saveAndRefresh();
+    }
+  }
+
+  function renderCardsList() {
+    const listEl = document.getElementById('cards-list');
+    const current = getCurrentPool();
+    const countEl = document.getElementById('cards-total-count');
+    if (countEl) countEl.innerText = current ? current.cards.length : 0;
+    if (!current || current.cards.length === 0) {
+      listEl.innerHTML = '<div style="padding:10px;text-align:center;color:rgba(255,255,255,0.4);">暂无卡牌</div>';
+      return;
+    }
+    listEl.innerHTML = current.cards.map(c => `
+      <div class="list-row">
+        <span>${escapeHtml(c.name)}</span>
+        <span style="color:#f43f5e;cursor:pointer;" onclick="removeCard(${c.id})">删除</span>
+      </div>
+    `).join('');
+  }
+
+  function openManageModal() {
+    document.getElementById('manager-modal').style.display = 'flex';
+    renderPoolSelectors();
+    renderCardsList();
+  }
+
+  function closeManageModal() {
+    document.getElementById('manager-modal').style.display = 'none';
+  }
+
+  function saveAndRefresh() {
+    localStorage.setItem('webMultiCardPools_FullAdmin', JSON.stringify(poolsData));
+    renderPoolSelectors();
+    updatePoolCount();
+    renderArcDeck();
+    renderCardsList();
+  }
+
+  function handleKeyPress(e) { if (e.key === 'Enter') addSingleCard(); }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function exportSinglePoolCode() {
+    const current = getCurrentPool();
+    if (!current || current.cards.length === 0) {
+      alert('当前卡池为空，无法导出！');
+      return;
+    }
+    const rawData = `${current.name}|${current.cards.map(c => c.name).join('~')}`;
+    const code = LZString.compressToEncodedURIComponent(rawData);
+    copyToClipboard(code, `已复制当前卡池【${current.name}】密文！`);
+  }
+
+  function exportAllPoolsCode() {
+    if (!poolsData || poolsData.length === 0) {
+      alert('暂无卡池可导出！');
+      return;
+    }
+    const poolsStr = poolsData.map(p => {
+      const cards = p.cards.map(c => c.name).join('~');
+      return `${p.name}:${cards}`;
+    }).join('#');
+
+    const rawData = `ALL|${poolsStr}`;
+    const code = LZString.compressToEncodedURIComponent(rawData);
+    copyToClipboard(code, `已复制【全部 ${poolsData.length} 个卡池】汇总密文！`);
+  }
+
+  function copyToClipboard(text, msg) {
+    navigator.clipboard.writeText(text).then(() => {
+      alert(msg);
+    }).catch(() => {
+      prompt('请手动复制下方密文：', text);
+    });
+  }
+
+  function importCode() {
+    const inputCode = prompt('请粘贴密文代码：');
+    if (!inputCode) return;
+
+    try {
+      let rawText = LZString.decompressFromEncodedURIComponent(inputCode.trim());
+      if (!rawText) rawText = inputCode.trim();
+
+      if (rawText.startsWith('ALL|')) {
+        const payload = rawText.replace('ALL|', '');
+        const poolBlocks = payload.split('#');
+        let count = 0;
+        poolBlocks.forEach(block => {
+          if (!block.includes(':')) return;
+          const [poolName, cardsStr] = block.split(':');
+          const cardItems = cardsStr.split('~').filter(n => n.trim().length > 0);
+          const parsedCards = cardItems.map((item, i) => ({ id: Date.now() + Math.random() + i, name: item }));
+          poolsData.push({ id: 'pool_' + Date.now() + Math.random(), name: poolName, cards: parsedCards });
+          count++;
+        });
+        currentPoolId = poolsData[poolsData.length - 1].id;
+        resetDrawnCards(false);
+        saveAndRefresh();
+        alert(`成功导入，增加了 ${count} 个卡池！`);
+
+      } else if (rawText.includes('|')) {
+        const cleanText = rawText.startsWith('SINGLE|') ? rawText.replace('SINGLE|', '') : rawText;
+        const parts = cleanText.split('|');
+        const poolName = parts[0];
+        const cardItems = parts[1].split('~').filter(n => n.trim().length > 0);
+        const parsedCards = cardItems.map((item, i) => ({ id: Date.now() + i, name: item }));
+        poolsData.push({ id: 'pool_' + Date.now(), name: poolName, cards: parsedCards });
+        currentPoolId = poolsData[poolsData.length - 1].id;
+        resetDrawnCards(false);
+        saveAndRefresh();
+        alert(`成功导入卡池“${poolName}” (共${parsedCards.length}张)！`);
+      } else {
+        alert('无法识别该密文！');
+      }
+    } catch(e) {
+      alert('导入失败，密文格式不正确！');
+    }
+  }
+
+  init();
+</script>
+
+</body>
+</html>
